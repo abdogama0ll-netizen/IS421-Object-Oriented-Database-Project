@@ -1,0 +1,24 @@
+# Compiled classes, build output and downloaded jars
+build/
+
+# IDE folders
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# NOTE: db/library.odb is intentionally NOT ignored.
+# The course asks for the database file to sit next to the code in the repo.
+
+# Third-party jars are downloaded by ./get-deps.sh
+lib/*.jar
+
+# ObjectDB writes its own log here
+log/
