@@ -7,12 +7,10 @@ import javax.persistence.EntityManager;
 import javax.persistence.NoResultException;
 
 import edu.is421.library.dao.BookDao;
-import edu.is421.library.dao.CategoryDao;
 import edu.is421.library.dao.Jpa;
 import edu.is421.library.dao.LoanDao;
 import edu.is421.library.dao.MemberDao;
 import edu.is421.library.model.Book;
-import edu.is421.library.model.Category;
 import edu.is421.library.model.Loan;
 import edu.is421.library.model.Member;
 
@@ -21,9 +19,9 @@ import edu.is421.library.model.Member;
  *
  * <p>The DAOs know how to store and fetch single objects. This class knows what
  * the library is allowed to do: an inactive member cannot borrow, a book with no
- * copies left cannot be borrowed, a book that is still out cannot be deleted, a
- * late return costs a fine. Each of those operations is one transaction, so a
- * rule that fails leaves nothing half written.</p>
+ * copies left cannot be borrowed, a book or member that still has copies out
+ * cannot be deleted, a late return costs a fine. Each of those operations is one
+ * transaction, so a rule that fails leaves nothing half written.</p>
  */
 public class LibraryService {
 
@@ -32,27 +30,7 @@ public class LibraryService {
 
     private final BookDao bookDao = new BookDao();
     private final MemberDao memberDao = new MemberDao();
-    private final CategoryDao categoryDao = new CategoryDao();
     private final LoanDao loanDao = new LoanDao();
-
-    // ------------------------------------------------------------------
-    // Categories
-    // ------------------------------------------------------------------
-
-    public List<Category> listCategories() {
-        return categoryDao.findAll();
-    }
-
-    public Category addCategory(String name, String description) {
-        if (name == null || name.trim().isEmpty()) {
-            throw new IllegalArgumentException("Category name is required.");
-        }
-        String cleanName = name.trim();
-        if (categoryDao.findByName(cleanName) != null) {
-            throw new IllegalArgumentException("Category '" + cleanName + "' already exists.");
-        }
-        return categoryDao.create(new Category(cleanName, description == null ? "" : description.trim()));
-    }
 
     // ------------------------------------------------------------------
     // Books
@@ -73,26 +51,26 @@ public class LibraryService {
         return bookDao.findAvailable();
     }
 
+    /** The category names already in use, for the GUI drop-down (named query). */
+    public List<String> listCategoryNames() {
+        return Jpa.read(em -> em.createNamedQuery("Book.findCategories", String.class).getResultList());
+    }
+
     /**
      * Adds a book. The unique-ISBN check and the insert share one transaction,
      * so a duplicate ISBN cannot leave a half-created record behind.
      */
     public Book addBook(String isbn, String title, String author, int publishedYear,
-                        double price, int totalCopies, long categoryId) {
-        validateBook(isbn, title, publishedYear, price, totalCopies);
+                        double price, int totalCopies, String category) {
+        validateBook(isbn, title, category, publishedYear, price, totalCopies);
         String cleanIsbn = isbn.trim();
+        String cleanCategory = category.trim();
         return Jpa.inTransaction(em -> {
-            Book existing = findByIsbn(em, cleanIsbn);
-            if (existing != null) {
+            if (findByIsbn(em, cleanIsbn) != null) {
                 throw new IllegalArgumentException("A book with ISBN " + cleanIsbn + " already exists.");
             }
-            Category category = em.find(Category.class, categoryId);
-            if (category == null) {
-                throw new IllegalArgumentException("Pick a category for the book.");
-            }
             Book book = new Book(cleanIsbn, title.trim(), author == null ? "" : author.trim(),
-                    publishedYear, price, totalCopies);
-            book.setCategory(category);
+                    publishedYear, price, totalCopies, cleanCategory);
             em.persist(book);
             return book;
         });
@@ -103,9 +81,10 @@ public class LibraryService {
      * count moves by the same difference, so copies that are out stay out.
      */
     public Book updateBook(long id, String isbn, String title, String author, int publishedYear,
-                           double price, int totalCopies, long categoryId) {
-        validateBook(isbn, title, publishedYear, price, totalCopies);
+                           double price, int totalCopies, String category) {
+        validateBook(isbn, title, category, publishedYear, price, totalCopies);
         String cleanIsbn = isbn.trim();
+        String cleanCategory = category.trim();
         return Jpa.inTransaction(em -> {
             Book book = em.find(Book.class, id);
             if (book == null) {
@@ -114,10 +93,6 @@ public class LibraryService {
             Book sameIsbn = findByIsbn(em, cleanIsbn);
             if (sameIsbn != null && sameIsbn.getId() != book.getId()) {
                 throw new IllegalArgumentException("Another book already uses ISBN " + cleanIsbn + ".");
-            }
-            Category category = em.find(Category.class, categoryId);
-            if (category == null) {
-                throw new IllegalArgumentException("Pick a category for the book.");
             }
             int copiesOut = book.getTotalCopies() - book.getAvailableCopies();
             if (totalCopies < copiesOut) {
@@ -131,7 +106,7 @@ public class LibraryService {
             book.setPrice(price);
             book.setTotalCopies(totalCopies);
             book.setAvailableCopies(totalCopies - copiesOut);
-            book.setCategory(category);
+            book.setCategory(cleanCategory);
             return book;
         });
     }
@@ -156,12 +131,16 @@ public class LibraryService {
         });
     }
 
-    private static void validateBook(String isbn, String title, int publishedYear, double price, int totalCopies) {
+    private static void validateBook(String isbn, String title, String category,
+                                     int publishedYear, double price, int totalCopies) {
         if (isbn == null || isbn.trim().isEmpty()) {
             throw new IllegalArgumentException("ISBN is required.");
         }
         if (title == null || title.trim().isEmpty()) {
             throw new IllegalArgumentException("Title is required.");
+        }
+        if (category == null || category.trim().isEmpty()) {
+            throw new IllegalArgumentException("Category is required.");
         }
         if (publishedYear < 0 || publishedYear > LocalDate.now().getYear() + 1) {
             throw new IllegalArgumentException("Published year looks wrong.");

@@ -1,11 +1,11 @@
 # IS421: Object Oriented Database Project
 
 A small library management system built with **Java** and **ObjectDB** (the object database
-accessed through JPA). It stores real Java objects instead of rows: a `Book` holds a reference
-to its `Category` object, and a `Loan` holds references to the `Book` and the `Member`, so
-reading a loan gives you the book and the member without a join.
+accessed through JPA). It stores real Java objects instead of rows: a `Loan` holds references to
+the `Book` and the `Member` it joins, so reading a loan gives you the book and the member
+without a join, and a `Book` keeps the list of its own loans.
 
-The project covers everything the course asks for: 4 entity types, full CRUD through an
+The project covers everything the course asks for: 3 entity types, full CRUD through an
 `EntityManager` with begin/commit and rollback, JPQL queries of every kind in the slides, and
 a working Swing GUI as the bonus.
 
@@ -25,33 +25,33 @@ a working Swing GUI as the bonus.
 
 ## Domain model
 
+Three entities, with both relations mapped in both directions:
+
 ```
-Category 1 ---- * Book
-                   |
-                   1
-                   |
-                   *
-                 Loan
-                   *
-                   |
-                   1
-                 Member
+Book 1 ------------ * Loan * ------------ 1 Member
 ```
+
+A book's category is a plain text field on `Book` (`"Computer Science"`), not a fourth entity.
 
 | Entity | What it holds |
 | --- | --- |
-| `Category` | Subject area of a book (Computer Science, Literature, ...) |
-| `Book` | ISBN, title, author, year, price, copy counters, and a reference to its `Category` |
-| `Member` | Name, email, phone, join date, active flag |
+| `Book` | ISBN, title, author, year, price, category name, copy counters, plus `@OneToMany List<Loan> loans` |
+| `Member` | Name, email, phone, join date, active flag, plus `@OneToMany List<Loan> loans` |
 | `Loan` | References to the borrowed `Book` and the borrowing `Member`, borrow/due/return dates, late fee |
+
+Every relation is mapped in both directions. The `@ManyToOne` side owns the reference, so a loan
+is created by handing it a `Book` and a `Member`; the `@OneToMany` side is the read-only view of
+the same relation and is what lets `book.getLoans()` or `member.getLoans()` walk back. Neither
+collection cascades, so deleting a book or a member never deletes history behind your back.
 
 ## Where each requirement is implemented
 
 | Requirement from the slides | Where it lives |
 | --- | --- |
-| At least 3 entity types | 4 entities in `src/main/java/edu/is421/library/model/` (`Category`, `Book`, `Member`, `Loan`) |
+| At least 3 entity types | 3 entities in `src/main/java/edu/is421/library/model/` (`Book`, `Member`, `Loan`) |
 | `@Entity`, `@Id`, `@GeneratedValue` | every entity in `model/` |
-| Relations (`@ManyToOne`) | `Book.category`, `Loan.book`, `Loan.member` |
+| Relations (`@ManyToOne`) | `Loan.book` and `Loan.member`, the owning sides of both relations |
+| Relations (`@OneToMany`) | `Book.loans` (`mappedBy = "book"`) and `Member.loans` (`mappedBy = "member"`), the inverse sides, lazily loaded, no cascade |
 | Empty and parameterised constructors | every entity |
 | Getters and setters | every entity |
 | EntityManagerFactory + EntityManager | `dao/Jpa.java` |
@@ -63,7 +63,7 @@ Category 1 ---- * Book
 | Rollback demonstrated | `service/LibraryService.java` `borrowBook()` (a rejected borrow leaves nothing behind); checked by `Demo.java` |
 | Untyped `Query` | `report/Reports.java` `booksCheaperThan()` |
 | `TypedQuery` | `report/Reports.java` `searchByTitle()`, `booksByAuthorStartingWith()` |
-| `@NamedQuery` on entities | `model/Book.java`, `model/Member.java`, `model/Loan.java`, `model/Category.java`; used in `Reports.availableBooks()`, `Reports.overdueLoans()`, `MemberDao.findByEmail()` |
+| `@NamedQuery` on entities | `model/Book.java`, `model/Member.java`, `model/Loan.java`; used in `Reports.availableBooks()`, `Reports.overdueLoans()`, `MemberDao.findByEmail()` |
 | Named parameters (`:name`) | e.g. `Book.findByTitle`, `Loan.findOverdue`, `Member.findByEmail` |
 | Ordinal parameters (`?1`) | `Reports.booksByAuthorStartingWith()` |
 | Aggregate COUNT | `Reports.countBooks()`, `countMembers()`, `countActiveLoans()` |
@@ -88,7 +88,7 @@ Category 1 ---- * Book
     ├── java/edu/is421/library/
     │   ├── Main.java              entry point: GUI or demo
     │   ├── Demo.java              console walkthrough with checks
-    │   ├── model/                 the 4 entities
+    │   ├── model/                 the 3 entities
     │   ├── dao/                   Jpa helper + one DAO per entity
     │   ├── service/               business rules (borrow, return, delete guards)
     │   ├── report/                all JPQL queries and the printable reports
@@ -136,7 +136,7 @@ On Windows use Git Bash for the scripts, or follow the Eclipse steps below.
 ## The database file
 
 - The database is one file: `db/library.odb`. It is committed with sample data: 10 books in
-  4 categories, 4 members, and 3 loans (one overdue, one returned late with a fine).
+  4 category names, 4 members, and 3 loans (one overdue, one returned late with a fine).
 - Delete the file and run again to start from an empty database; the app re-seeds it on startup.
 - Point the app somewhere else with `java -Dlibrary.db=/path/to/other.odb ...`.
 - ObjectDB assigns object ids from one counter shared by all entity types, so the ids you see

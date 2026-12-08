@@ -136,8 +136,8 @@ public class Reports {
 
     public List<Object[]> booksPerCategory() {
         return Jpa.read(em -> em.createQuery(
-                "SELECT b.category.name, COUNT(b), AVG(b.price) FROM Book b "
-                        + "GROUP BY b.category.name ORDER BY COUNT(b) DESC", Object[].class).getResultList());
+                "SELECT b.category, COUNT(b), AVG(b.price) FROM Book b "
+                        + "GROUP BY b.category ORDER BY COUNT(b) DESC", Object[].class).getResultList());
     }
 
     public List<Object[]> loansPerMember() {

@@ -2,13 +2,17 @@ package edu.is421.library.model;
 
 import java.io.Serializable;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
+import javax.persistence.FetchType;
 import javax.persistence.GeneratedValue;
 import javax.persistence.Id;
 import javax.persistence.NamedQueries;
 import javax.persistence.NamedQuery;
+import javax.persistence.OneToMany;
 
 /**
  * A person who is allowed to borrow books.
@@ -45,6 +49,16 @@ public class Member implements Serializable {
 
     /** Inactive members cannot borrow books. */
     private boolean active = true;
+
+    /**
+     * Inverse side of the relation: every loan this member has taken, returned
+     * ones included.
+     *
+     * <p>The owning side is {@link Loan#getMember()}. No cascade, so deleting a
+     * member never deletes their loan history.</p>
+     */
+    @OneToMany(mappedBy = "member", fetch = FetchType.LAZY)
+    private List<Loan> loans = new ArrayList<>();
 
     public Member() {
     }
@@ -98,6 +112,11 @@ public class Member implements Serializable {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    /** The loans of this member. Loaded on demand; read it inside a transaction. */
+    public List<Loan> getLoans() {
+        return loans;
     }
 
     @Override

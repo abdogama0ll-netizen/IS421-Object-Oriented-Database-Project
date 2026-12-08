@@ -6,6 +6,7 @@ import edu.is421.library.data.SeedData;
 import edu.is421.library.dao.Jpa;
 import edu.is421.library.model.Book;
 import edu.is421.library.model.Loan;
+import edu.is421.library.model.Member;
 import edu.is421.library.report.Reports;
 import edu.is421.library.service.LibraryService;
 
@@ -38,7 +39,7 @@ public final class Demo {
 
         section("CREATE");
         Book created = service.addBook("978-0134757599", "Refactoring", "Martin Fowler", 2018, 490.0, 2,
-                service.listCategories().get(0).getId());
+                "Computer Science");
         System.out.println("  added: " + created.getTitle() + " (id " + created.getId() + ")");
         check(reports.countBooks() == 11, "11 books after insert");
 
@@ -49,10 +50,11 @@ public final class Demo {
 
         section("UPDATE");
         service.updateBook(created.getId(), created.getIsbn(), created.getTitle(), created.getAuthor(),
-                created.getPublishedYear(), 455.0, 3, created.getCategory().getId());
+                created.getPublishedYear(), 455.0, 3, "Software Engineering");
         Book reloaded = service.searchBooks("refactor").get(0);
         check(reloaded.getPrice() == 455.0, "price updated to 455");
         check(reloaded.getAvailableCopies() == 3, "copies raised to 3, all available");
+        check("Software Engineering".equals(reloaded.getCategory()), "category changed to Software Engineering");
         System.out.println("  updated: price " + reloaded.getPrice() + ", copies " + reloaded.getTotalCopies());
 
         section("DELETE");
@@ -83,6 +85,24 @@ public final class Demo {
         System.out.println("  fine charged: " + returned.getFine() + " EGP, returned " + returned.getReturnDate());
         check(returned.getFine() > 0, "a late return charges a fine");
         check(reports.overdueLoans().isEmpty(), "nothing is overdue any more");
+
+        section("INVERSE SIDES: @OneToMany collections");
+        Jpa.read(em -> {
+            Book effectiveJava = em.createQuery("SELECT b FROM Book b WHERE b.isbn = :isbn", Book.class)
+                    .setParameter("isbn", "978-0134685991")
+                    .getSingleResult();
+            Member nour = em.createQuery("SELECT m FROM Member m WHERE m.email = :email", Member.class)
+                    .setParameter("email", "nour.hassan@example.com")
+                    .getSingleResult();
+            System.out.println("  '" + effectiveJava.getTitle() + "' history: "
+                    + effectiveJava.getLoans().size() + " loan(s)");
+            System.out.println("  category of '" + effectiveJava.getTitle() + "': " + effectiveJava.getCategory());
+            System.out.println("  " + nour.getFullName() + " history: " + nour.getLoans().size() + " loan(s)");
+            check(!effectiveJava.getLoans().isEmpty(), "Book.loans (inverse side) lists the loans of the book");
+            check("Computer Science".equals(effectiveJava.getCategory()), "the category is stored on the book");
+            check(!nour.getLoans().isEmpty(), "Member.loans (inverse side) lists the loans of the member");
+            return null;
+        });
 
         section("QUERIES");
         System.out.println("-- untyped Query: books under 200 EGP");

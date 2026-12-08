@@ -15,8 +15,7 @@
         <!-- ObjectDB's JPA provider (inside objectdb.jar) -->
         <provider>com.objectdb.jpa.Provider</provider>
 
-        <!-- Entity classes (4 entity types) -->
-        <class>edu.is421.library.model.Category</class>
+        <!-- Entity classes (3 entity types) -->
         <class>edu.is421.library.model.Book</class>
         <class>edu.is421.library.model.Member</class>
         <class>edu.is421.library.model.Loan</class>

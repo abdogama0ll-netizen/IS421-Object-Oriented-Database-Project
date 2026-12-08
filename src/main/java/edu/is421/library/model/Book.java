@@ -1,21 +1,24 @@
 package edu.is421.library.model;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
+import javax.persistence.FetchType;
 import javax.persistence.GeneratedValue;
 import javax.persistence.Id;
-import javax.persistence.ManyToOne;
 import javax.persistence.NamedQueries;
 import javax.persistence.NamedQuery;
+import javax.persistence.OneToMany;
 
 /**
  * A title held by the library.
  *
- * <p>Entity type 2 of 4. A book keeps a reference to its {@link Category}
- * object and keeps the copy counters that {@link Loan} updates when a copy is
- * borrowed or returned.</p>
+ * <p>Entity type 1 of 3. A book keeps its category as plain text, keeps the copy
+ * counters that {@link Loan} updates when a copy goes out or comes back, and
+ * holds the inverse side of the {@code Book 1 - * Loan} relation.</p>
  */
 @Entity
 @NamedQueries({
@@ -26,9 +29,11 @@ import javax.persistence.NamedQuery;
         @NamedQuery(name = "Book.findByTitle",
                 query = "SELECT b FROM Book b WHERE LOWER(b.title) LIKE LOWER(:title) ORDER BY b.title"),
         @NamedQuery(name = "Book.findByCategory",
-                query = "SELECT b FROM Book b WHERE b.category.name = :categoryName ORDER BY b.title"),
+                query = "SELECT b FROM Book b WHERE LOWER(b.category) = LOWER(:categoryName) ORDER BY b.title"),
         @NamedQuery(name = "Book.findByIsbn",
-                query = "SELECT b FROM Book b WHERE b.isbn = :isbn")
+                query = "SELECT b FROM Book b WHERE b.isbn = :isbn"),
+        @NamedQuery(name = "Book.findCategories",
+                query = "SELECT DISTINCT b.category FROM Book b ORDER BY b.category")
 })
 public class Book implements Serializable {
 
@@ -51,6 +56,10 @@ public class Book implements Serializable {
     /** Price in EGP. */
     private double price;
 
+    /** Subject area, e.g. "Computer Science". Plain text, not a separate entity. */
+    @Column(nullable = false)
+    private String category;
+
     /** How many copies the library owns. */
     private int totalCopies;
 
@@ -58,17 +67,21 @@ public class Book implements Serializable {
     private int availableCopies;
 
     /**
-     * Many books belong to one category. The reference is stored as an object
-     * reference inside the database, not as a foreign-key integer.
+     * Inverse side of {@code Book 1 - * Loan}: every loan this book has been part
+     * of, returned ones included.
+     *
+     * <p>The owning side is {@link Loan#getBook()}, so a loan is created through
+     * the {@link Loan} constructor and never by adding to this list. There is no
+     * cascade, so deleting a book never deletes its loan history.</p>
      */
-    @ManyToOne
-    private Category category;
+    @OneToMany(mappedBy = "book", fetch = FetchType.LAZY)
+    private List<Loan> loans = new ArrayList<>();
 
     public Book() {
     }
 
     public Book(String isbn, String title, String author, int publishedYear,
-                double price, int totalCopies) {
+                double price, int totalCopies, String category) {
         this.isbn = isbn;
         this.title = title;
         this.author = author;
@@ -76,6 +89,7 @@ public class Book implements Serializable {
         this.price = price;
         this.totalCopies = totalCopies;
         this.availableCopies = totalCopies;
+        this.category = category;
     }
 
     public long getId() {
@@ -122,6 +136,14 @@ public class Book implements Serializable {
         this.price = price;
     }
 
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
     public int getTotalCopies() {
         return totalCopies;
     }
@@ -138,12 +160,9 @@ public class Book implements Serializable {
         this.availableCopies = availableCopies;
     }
 
-    public Category getCategory() {
-        return category;
-    }
-
-    public void setCategory(Category category) {
-        this.category = category;
+    /** The loans of this book. Loaded on demand; read it inside a transaction. */
+    public List<Loan> getLoans() {
+        return loans;
     }
 
     @Override

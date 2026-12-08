@@ -31,7 +31,6 @@ import javax.swing.UIManager;
 import javax.swing.table.DefaultTableModel;
 
 import edu.is421.library.model.Book;
-import edu.is421.library.model.Category;
 import edu.is421.library.model.Loan;
 import edu.is421.library.model.Member;
 import edu.is421.library.report.Reports;
@@ -72,7 +71,7 @@ public class LibraryFrame extends JFrame {
     private final JTextField yearField = new JTextField();
     private final JTextField priceField = new JTextField();
     private final JTextField copiesField = new JTextField();
-    private final JComboBox<Category> categoryBox = new JComboBox<>();
+    private final JComboBox<String> categoryBox = new JComboBox<>();
     private transient List<Book> currentBooks = new ArrayList<>();
 
     // --- Members tab
@@ -149,6 +148,7 @@ public class LibraryFrame extends JFrame {
         form.add(new JLabel("Total copies"));
         form.add(copiesField);
         form.add(new JLabel("Category"));
+        categoryBox.setEditable(true);   // pick an existing name or type a new one
         form.add(categoryBox);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
@@ -222,13 +222,9 @@ public class LibraryFrame extends JFrame {
 
     private void addBook() {
         try {
-            Category category = (Category) categoryBox.getSelectedItem();
-            if (category == null) {
-                throw new IllegalStateException("There is no category to file the book under yet.");
-            }
             Book book = service.addBook(isbnField.getText(), titleField.getText(), authorField.getText(),
                     parseInt(yearField, "Published year"), parseDouble(priceField, "Price"),
-                    parseInt(copiesField, "Total copies"), category.getId());
+                    parseInt(copiesField, "Total copies"), currentCategory());
             refreshAll();
             clearBookForm();
             status("Added '" + book.getTitle() + "'.");
@@ -245,13 +241,9 @@ public class LibraryFrame extends JFrame {
         }
         Book selected = currentBooks.get(bookTable.convertRowIndexToModel(viewRow));
         try {
-            Category category = (Category) categoryBox.getSelectedItem();
-            if (category == null) {
-                throw new IllegalStateException("Pick a category.");
-            }
             service.updateBook(selected.getId(), isbnField.getText(), titleField.getText(), authorField.getText(),
                     parseInt(yearField, "Published year"), parseDouble(priceField, "Price"),
-                    parseInt(copiesField, "Total copies"), category.getId());
+                    parseInt(copiesField, "Total copies"), currentCategory());
             refreshAll();
             status("Saved changes to '" + selected.getTitle() + "'.");
         } catch (RuntimeException ex) {
@@ -299,21 +291,24 @@ public class LibraryFrame extends JFrame {
                     book.getId(), book.getIsbn(), book.getTitle(), book.getAuthor(),
                     book.getPublishedYear(), String.format("%.2f", book.getPrice()),
                     book.getTotalCopies(), book.getAvailableCopies(),
-                    book.getCategory() == null ? "" : book.getCategory().getName()});
+                    book.getCategory() == null ? "" : book.getCategory()});
         }
         status(currentBooks.size() + " book(s) shown");
     }
 
-    private void selectCategory(Category category) {
-        if (category == null || categoryBox.getItemCount() == 0) {
-            return;
+    /** Puts the selected book's category into the editable drop-down. */
+    private void selectCategory(String category) {
+        if (category != null) {
+            categoryBox.getEditor().setItem(category);
         }
-        for (int i = 0; i < categoryBox.getItemCount(); i++) {
-            if (categoryBox.getItemAt(i).getId() == category.getId()) {
-                categoryBox.setSelectedIndex(i);
-                return;
-            }
-        }
+    }
+
+    /** The category currently in the drop-down, whether picked or typed. */
+    private String currentCategory() {
+        Object value = categoryBox.isEditable()
+                ? categoryBox.getEditor().getItem()
+                : categoryBox.getSelectedItem();
+        return value == null ? "" : value.toString().trim();
     }
 
     // ==================================================================
@@ -630,9 +625,13 @@ public class LibraryFrame extends JFrame {
     // ==================================================================
 
     private void refreshAll() {
+        String typedCategory = currentCategory();
         categoryBox.removeAllItems();
-        for (Category category : service.listCategories()) {
-            categoryBox.addItem(category);
+        for (String name : service.listCategoryNames()) {
+            categoryBox.addItem(name);
+        }
+        if (!typedCategory.isEmpty()) {
+            categoryBox.getEditor().setItem(typedCategory);
         }
         refreshBooks("");
         refreshMembers("");
