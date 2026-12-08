@@ -56,7 +56,7 @@ collection cascades, so deleting a book or a member never deletes history behind
 | Getters and setters | every entity |
 | EntityManagerFactory + EntityManager | `dao/Jpa.java` |
 | Transaction: begin, work, commit, rollback | `dao/Jpa.java`, method `inTransaction()` (the single place the pattern is written) |
-| Create (persist) | `dao/BookDao.java` `create()`, same in `MemberDao`, `CategoryDao`, `LoanDao` |
+| Create (persist) | `dao/BookDao.java` `create()`, same in `MemberDao` and `LoanDao` |
 | Read (find / queries) | `dao/*Dao.java` `findById()`, `findAll()`, ... |
 | Update (managed entity + merge) | `service/LibraryService.java` `updateBook()`, `updateMember()`; `dao/*Dao.java` `update()` |
 | Delete (remove) | `dao/*Dao.java` `delete()`, `service/LibraryService.java` `deleteBook()`, `deleteMember()` |
